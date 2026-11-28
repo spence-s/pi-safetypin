@@ -5,7 +5,7 @@ import process from 'node:process';
 import type {Config} from './schema.ts';
 
 /**
- * Grants workspace and skill access without exposing the rest of the home directory.
+ * Grants workspace, skills, and macOS encoding metadata without exposing the rest of home.
  */
 export async function getDefaultConfig(cwd: string): Promise<Config> {
   cwd = resolve(cwd);
@@ -39,7 +39,12 @@ export async function getDefaultConfig(cwd: string): Promise<Config> {
       isolatedHome: false,
       network: [],
       filesystem: {
-        allowRead: [...new Set([cwd, ...skillPaths, ...resolvedSkillPaths])],
+        allowRead: [...new Set([
+          cwd,
+          ...skillPaths,
+          ...resolvedSkillPaths,
+          ...(process.platform === 'darwin' ? [join(home, '.CFUserTextEncoding')] : []),
+        ])],
         allowWrite: [cwd],
         denyRead: cwd === home ? [] : [home],
         denyWrite: [],
