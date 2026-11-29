@@ -11,16 +11,28 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
-
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
+      fail-fast: false
       matrix:
+        os: [macos-latest, ubuntu-latest]
         node-version: [24, 26]
-    name: Node ${{ matrix.node-version }}
+    name: ${{ matrix.os }} · Node ${{ matrix.node-version }}
     steps:
       - uses: actions/checkout@v7
-      - name: Install sandbox dependency
-        run: brew install ripgrep
+      - name: Install macOS sandbox prerequisites
+        if: runner.os == 'macOS'
+        run: |
+          brew install ripgrep openssl@3
+          echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
+      - name: Install Linux sandbox prerequisites
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap socat ripgrep openssl
+          # SRT requires capability-bearing user namespaces on Ubuntu 24.04+.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
@@ -30,4 +42,5 @@ jobs:
       - run: npm run check
       - run: npm run lint
       - run: npm run test:coverage
+      - run: npm run test:enforcement
       - run: npm run build

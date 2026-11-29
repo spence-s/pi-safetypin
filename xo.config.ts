@@ -57,6 +57,18 @@ const xoConfig: XoConfigItem[] = [
     files: ['test/**/*.ts', 'packages/*/test/**/*.ts'],
     rules: {
       '@typescript-eslint/no-unsafe-type-assertion': 'off',
+      // Test tables intentionally assert in loops; fixture modules are not runnable tests.
+      'node-test/no-conditional-assertion': 'off',
+      'node-test/no-import-test-files': 'off',
+      'node-test/prefer-test-context-assert': 'off',
+      // Node 24 lacks mock.env; each mutation has a restoring after hook.
+      'node-test/no-process-env-mutation': 'off',
+      // Inline assertions keep integration scenarios readable in execution order.
+      'unicorn/no-await-expression-member': 'off',
+      'unicorn/max-nested-calls': 'off',
+      // HTTP is intentional in origin/scheme enforcement fixtures.
+      'unicorn/prefer-https': 'off',
+      'no-await-in-loop': 'off',
     },
   },
 ];
