@@ -8,10 +8,11 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join, resolve} from 'node:path';
+import {dirname, join, resolve} from 'node:path';
 import process from 'node:process';
 import {test} from 'node:test';
 import {execa} from 'execa';
+import {getConfigStores} from '../../src/config/index.ts';
 import {assertUnsandboxed} from '../fixtures/runtime.ts';
 /**
  * Uses the real launcher in fresh processes, preserving bytes rather than parsing MCP twice.
@@ -22,6 +23,10 @@ void test('CLI usage, literal arguments, stdio, exit status, signals, and scratc
   t.after(async () => rm(root, {recursive: true, force: true}));
   const cli = resolve('src/cli.ts');
   const env = {PI_CODING_AGENT_DIR: join(root, 'agent'), TMPDIR: root};
+  // CI installs Node under the denied home directory; grant only its binary directory.
+  const {projectStore} = getConfigStores(root);
+  projectStore.config = {sandbox: {filesystem: {allowRead: [dirname(await realpath(process.execPath))]}}};
+  await projectStore.save();
   const usage = await execa(process.execPath, [cli], {
     cwd: root, env, reject: false, timeout: 5000,
   });
@@ -40,7 +45,7 @@ process.stdin.on('end', () => { process.exitCode = 7; });
   const result = await execa(process.execPath, [cli, '--', process.execPath, script, argument], {
     cwd: root, env, input: message, reject: false, stripFinalNewline: false, timeout: 20_000,
   });
-  assert.equal(result.exitCode, 7);
+  assert.equal(result.exitCode, 7, result.stderr);
   assert.equal(result.stdout, message);
   assert.equal(result.stderr, JSON.stringify([argument]));
   const scratch = await readFile(join(root, 'scratch.txt'), 'utf8');

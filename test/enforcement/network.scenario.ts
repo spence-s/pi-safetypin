@@ -89,14 +89,17 @@ void test('real proxy enforces origins, filters, inspected TLS, and non-HTTP iso
   const httpOrigin = `http://127.0.0.1:${(http.address() as AddressInfo).port}`;
   const httpsOrigin = `https://127.0.0.1:${(https.address() as AddressInfo).port}`;
   redirect = `http://127.0.0.1:${(unlisted.address() as AddressInfo).port}`;
-  await execa(process.execPath, ['--test', resolve('test/fixtures/network-worker.ts')], {
+  const worker = await execa(process.execPath, ['--test', '--test-reporter=tap', resolve('test/fixtures/network-worker.ts')], {
     timeout: 60_000,
     env: {
+      // A nested runner otherwise inherits child-v8 and can exit without running its tests.
+      NODE_TEST_CONTEXT: undefined,
       NODE_EXTRA_CA_CERTS: cert, SAFETYPIN_FIXTURE: JSON.stringify({
         root, httpOrigin, httpsOrigin, unlisted: redirect, globalBlocked: `http://127.0.0.1:${(globalBlocked.address() as AddressInfo).port}`, localBlocked: `http://127.0.0.1:${(localBlocked.address() as AddressInfo).port}`,
       }),
     },
   });
+  assert.match(worker.stdout, /^# pass 1$/mv, 'network worker must execute its test');
   assert.deepEqual(received.map(entry => `${entry.method} ${entry.path}`).toSorted(), [
     'GET /allowed',
     'GET /allowed?query=1',

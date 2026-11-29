@@ -80,7 +80,8 @@ void test('network boundary worker', {timeout: 55_000}, async t => {
 
   const app = await pin.observeDenials(async () => pin.run(`${curl} '${httpOrigin}/app403'`, {reject: false, timeout: 6000}));
   assert.notEqual(app.result.exitCode, 0);
-  assert.deepEqual(app.denials, [], 'an upstream 403 is not a sandbox denial');
+  // OS startup denials are unrelated to whether the proxy rejected the HTTP request.
+  assert.deepEqual(app.denials.filter(denial => denial.line.includes('deny http-request')), [], 'an upstream 403 is not a proxy denial');
   const rawScript = join(root, 'raw-client.mjs');
   // The host writes only a client fixture; the attempted connection itself must run inside SRT.
   await writeFile(rawScript, String.raw`

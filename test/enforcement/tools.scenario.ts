@@ -62,7 +62,7 @@ void test('Pi extension tools, live prompt, denial attribution, and shutdown', {
   await execute('write', {path, content: 'before\nneedle\nafter\n'});
   const read = await execute('read', {path});
   assert.match(JSON.stringify(read), /needle/v);
-  await execute('edit', {path, oldText: 'needle', newText: 'changed'});
+  await execute('edit', {path, edits: [{oldText: 'needle', newText: 'changed'}]});
   assert.equal(await readFile(join(cwd, path), 'utf8'), 'before\nchanged\nafter\n');
   assert.match(JSON.stringify(await execute('ls', {path: '.'})), /sample/v);
   assert.match(JSON.stringify(await execute('find', {pattern: '*.txt', path: '.'})), /sample/v);
@@ -111,8 +111,10 @@ void test('Pi extension tools, live prompt, denial attribution, and shutdown', {
     return label;
   });
   const [first, second] = await Promise.all([operation('first'), operation('second')]);
-  assert.deepEqual(first.denials.map(denial => denial.line), ['first']);
-  assert.deepEqual(second.denials.map(denial => denial.line), ['second']);
+  // Assert synthetic attribution independently of incidental OS startup denials.
+  const synthetic = new Set(['first', 'second', 'old event', 'unattributed']);
+  assert.deepEqual(first.denials.map(denial => denial.line).filter(line => synthetic.has(line)), ['first']);
+  assert.deepEqual(second.denials.map(denial => denial.line).filter(line => synthetic.has(line)), ['second']);
   assert.equal(listeners, 0);
   const failure = new Error('synthetic-operation-failure');
   await assert.rejects(active.observeDenials(async () => {
