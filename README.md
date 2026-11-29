@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="../assets/safety-pin.svg" width="250" height="250" alt="Safety Pin">
+  <img src="assets/safety-pin.svg" width="250" height="250" alt="Safety Pin">
 </p>
 
 # Safety Pin
