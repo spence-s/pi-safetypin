@@ -8,7 +8,7 @@ Control what your Pi agent can access.
 
 Safety Pin runs Pi’s shell and filesystem tools inside [Anthropic Sandbox Runtime](https://github.com/anthropics/sandbox-runtime). Set filesystem and network rules without leaving Pi. Use the same sandbox in your own extensions.
 
-> **V2 preview.** This README describes the coming V2 release. The sandbox and extension API are in development. Settings screens are incomplete. Features marked **Planned** are not ready to use.
+> Features marked **Planned** are not ready to use.
 
 **Demo placeholder:** a short GIF showing `/safetypin`, a permission change, and a successful retry. Record this when the workflow is ready.
 
@@ -29,7 +29,7 @@ Coding agents need access to your project. They do not need access to everything
 
 A shell command can read personal files, change files outside your project, or send data over the network. A prompt asking the agent not to do those things is not an access boundary.
 
-Safety Pin brings permissions, sandboxing, and configuration into one extension. The V2 goal is a complete workflow, not just a sandbox wrapper or a series of approval prompts.
+Safety Pin brings permissions, sandboxing, and configuration into one extension.
 
 - **Permissions and sandboxing together.** Control what the agent may do and enforce filesystem and network boundaries around managed tools.
 - **Full TUI configuration — Planned.** Manage permissions and sandbox settings inside Pi. See global and project rules together without hand-editing configuration files.
@@ -67,7 +67,7 @@ Do not load another extension that replaces the same tools alongside Safety Pin.
 
 The preview opens the settings menu. Filesystem settings are being built out. Network settings and the complete permission-editing workflow are not ready yet.
 
-**Screenshot placeholder:** the main settings menu. Capture the V2 screen, not a legacy screen.
+**Screenshot placeholder:** the main settings menu.
 
 ## Control access
 
@@ -109,7 +109,7 @@ The persistent choice may use a deny rule. The session-only choice may use in-me
 
 ### Global and project rules
 
-V2 reads configuration from two locations:
+Safety Pin reads configuration from two locations:
 
 | Scope   | File                         | Applies to          |
 | ------- | ---------------------------- | ------------------- |
@@ -145,7 +145,7 @@ Use the API for commands that should respect the user’s filesystem and network
 
 ### Run a sandboxed command
 
-This is the current V2 API shape. It assumes the Safety Pin extension has already started its sandbox.
+This example assumes the Safety Pin extension has already started its sandbox.
 
 ```ts
 import { getSafetyPin } from "pi-safetypin";

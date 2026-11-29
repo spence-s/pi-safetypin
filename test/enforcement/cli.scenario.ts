@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {
+  access,
   mkdtemp,
   readFile,
   readdir,
@@ -19,10 +20,13 @@ import {assertUnsandboxed} from '../fixtures/runtime.ts';
  */
 void test('CLI usage, literal arguments, stdio, exit status, signals, and scratch cleanup', {timeout: 60_000}, async t => {
   assertUnsandboxed();
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'safetypin-cli-')));
+  const temporary = await realpath(tmpdir());
+  const before = (await readdir(temporary)).filter(name => name.startsWith('sloppi-v2-')).toSorted();
+  const root = await realpath(await mkdtemp(join(temporary, 'safetypin-cli-')));
   t.after(async () => rm(root, {recursive: true, force: true}));
   const cli = resolve('src/cli.ts');
-  const env = {PI_CODING_AGENT_DIR: join(root, 'agent'), TMPDIR: root};
+  // Nesting scratch under root exceeds macOS's Unix socket path limit.
+  const env = {PI_CODING_AGENT_DIR: join(root, 'agent'), TMPDIR: temporary};
   // CI installs Node under the denied home directory; grant only its binary directory.
   const {projectStore} = getConfigStores(root);
   projectStore.config = {sandbox: {filesystem: {allowRead: [dirname(await realpath(process.execPath))]}}};
@@ -49,7 +53,8 @@ process.stdin.on('end', () => { process.exitCode = 7; });
   assert.equal(result.stdout, message);
   assert.equal(result.stderr, JSON.stringify([argument]));
   const scratch = await readFile(join(root, 'scratch.txt'), 'utf8');
-  assert.ok((await readdir(root)).every(name => !name.startsWith('sloppi-v2-')));
+  await assert.rejects(access(scratch), {code: 'ENOENT'});
+  assert.deepEqual((await readdir(temporary)).filter(name => name.startsWith('sloppi-v2-')).toSorted(), before);
   assert.ok(!scratch.includes('undefined'));
   assert.ok(!(await readdir(root)).includes('unexpected'));
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
@@ -68,7 +73,7 @@ process.stdin.on('end', () => { process.exitCode = 7; });
       child.kill(signal);
       const stopped = await child;
       assert.equal(stopped.exitCode, signal === 'SIGINT' ? 130 : 143);
-      assert.ok((await readdir(root)).every(name => !name.startsWith('sloppi-v2-')));
+      assert.deepEqual((await readdir(temporary)).filter(name => name.startsWith('sloppi-v2-')).toSorted(), before);
     } finally {
       child.kill('SIGKILL');
       await Promise.allSettled([child]);
