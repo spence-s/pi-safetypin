@@ -12,6 +12,7 @@ import {
 import {homedir, tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
+import {fileURLToPath} from 'node:url';
 import {
   ConfigStore,
   getConfigStores,
@@ -56,6 +57,10 @@ void test('configuration discovery, scoped saves, defaults, and additive policy'
   for (const path of [cwd, skills, join(agent, 'skills'), join(agent, 'git'), join(agent, 'npm'), join(homedir(), '.agents', 'skills')]) {
     assert.ok(defaults.sandbox?.filesystem?.allowRead?.includes(path), path);
   }
+
+  const runtimeVendor = fileURLToPath(new URL('../vendor', import.meta.resolve('@anthropic-ai/sandbox-runtime')));
+  assert.equal(defaults.sandbox?.filesystem?.allowRead?.includes(runtimeVendor), process.platform === 'linux');
+  assert.ok(!defaults.sandbox?.filesystem?.allowWrite?.includes(runtimeVendor));
 
   globalStore.config = parseConfig({sandbox: {network: [{destination: 'example.com', access: 'allow', requests: [{methods: ['get']}]}, {destination: 'blocked.example', access: 'block'}]}});
   await globalStore.save();

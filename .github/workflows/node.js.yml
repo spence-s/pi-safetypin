@@ -33,6 +33,11 @@ jobs:
           sudo apt-get install -y bubblewrap socat ripgrep openssl
           # SRT requires capability-bearing user namespaces on Ubuntu 24.04+.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          # Ubuntu 26.04 separately confines bwrap children, blocking SRT's seccomp helper.
+          # Unload this profile only on the disposable CI runner; keep SRT enforcement enabled.
+          if [ -f /etc/apparmor.d/bwrap-userns-restrict ]; then
+            sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+          fi
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
