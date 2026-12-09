@@ -1,6 +1,6 @@
 {
   "name": "pi-safetypin",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "A full featured, highly configurable, intuitive security extension for pi coding agent",
   "license": "MIT",
   "repository": "github:spence-s/pi-sb",
