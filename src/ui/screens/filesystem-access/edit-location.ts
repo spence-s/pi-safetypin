@@ -1,12 +1,20 @@
+import {readdir, stat} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {
+  dirname,
   isAbsolute,
+  join,
   relative,
   resolve,
   sep,
 } from 'node:path';
 import {getSelectListTheme, type ExtensionCommandContext} from '@earendil-works/pi-coding-agent';
-import {Container, SelectList, Text} from '@earendil-works/pi-tui';
+import {
+  Container,
+  Editor,
+  SelectList,
+  Text,
+} from '@earendil-works/pi-tui';
 import type {ConfigStore} from '../../../config/index.ts';
 import {accessOptions, type Entry, type Permission} from '../../utilities.ts';
 
@@ -26,7 +34,90 @@ export async function editLocation(
   let entry = location?.entry;
 
   if (entry === undefined) {
-    const value = await ui.input('Location (absolute or relative to this project)');
+    const value = await ui.custom<string | undefined>((tui, theme, keybindings, done) => {
+      const container = new Container();
+      container.addChild(new Text(theme.fg('accent', 'Location (absolute or relative to this project)'), 0, 1));
+      const editor = new Editor(tui, {borderColor: text => theme.fg('muted', text), selectList: getSelectListTheme()});
+      editor.setAutocompleteProvider({
+        /**
+         * Treats the entire input as one literal path, including spaces and glob characters.
+         */
+        async getSuggestions(lines, cursorLine, cursorCol) {
+          const prefix = (lines[cursorLine] ?? '').slice(0, cursorCol);
+          if (prefix === '~') {
+            return {prefix, items: [{value: `~${sep}`, label: `~${sep}`}]};
+          }
+
+          const expanded = prefix.startsWith(`~${sep}`) ? `${homedir()}${prefix.slice(1)}` : prefix;
+          const directoryEnd = prefix.lastIndexOf(sep) + 1;
+          const directoryPrefix = prefix.slice(0, directoryEnd);
+          const namePrefix = prefix.slice(directoryEnd);
+          const directory = resolve(cwd, prefix.endsWith(sep) ? expanded : dirname(expanded));
+          try {
+            const entries = await readdir(directory, {withFileTypes: true});
+            const items = await Promise.all(entries.filter(candidate => !/\p{Control}/v.test(candidate.name) && candidate.name.startsWith(namePrefix)).map(async candidate => {
+              const isDirectory = candidate.isDirectory() || (candidate.isSymbolicLink() && await stat(join(directory, candidate.name)).then(info => info.isDirectory()).catch(() => false));
+              const name = `${candidate.name}${isDirectory ? sep : ''}`;
+              return {value: `${directoryPrefix}${name}`, label: name};
+            }));
+            items.sort((a, b) => a.label.localeCompare(b.label));
+            return {prefix, items};
+          } catch {
+            // Missing or unreadable directories must not prevent entering a new path.
+            return null;
+          }
+        },
+        /**
+         * Inserts literal paths without shell quoting or attachment/command semantics.
+         */
+        applyCompletion(lines, cursorLine, cursorCol, item) {
+          const nextLines = [...lines];
+          nextLines[cursorLine] = item.value + (lines[cursorLine] ?? '').slice(cursorCol);
+          return {lines: nextLines, cursorLine, cursorCol: item.value.length};
+        },
+      });
+      editor.onSubmit = done;
+      container.addChild(editor);
+      container.addChild(new Text(theme.fg('dim', 'Tab: complete path · Enter: submit · Esc: cancel'), 0, 1));
+      return {
+        /**
+         * Exposes the editor's focus to Pi's custom component host.
+         */
+        get focused() {
+          return editor.focused;
+        },
+        /**
+         * Keeps IME cursor placement attached to the path editor.
+         */
+        set focused(isFocused: boolean) {
+          editor.focused = isFocused;
+        },
+        /**
+         * Keeps layout delegated to the standard container.
+         */
+        render(width: number) {
+          return container.render(width);
+        },
+        /**
+         * Refreshes child components when the terminal changes.
+         */
+        invalidate() {
+          container.invalidate();
+        },
+        /**
+         * Lets Escape dismiss suggestions before cancelling the path prompt.
+         */
+        handleInput(data: string) {
+          if (keybindings.matches(data, 'tui.select.cancel') && !editor.capturesViewportInput) {
+            done(undefined);
+            return;
+          }
+
+          editor.handleInput(data);
+          tui.requestRender();
+        },
+      };
+    });
     if (value === undefined) {
       return;
     }

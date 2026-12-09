@@ -1,6 +1,7 @@
 import process from 'node:process';
 import assert from 'node:assert/strict';
 import {
+  mkdir,
   mkdtemp,
   readFile,
   rm,
@@ -9,10 +10,12 @@ import {
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
+import {getKeybindings, type TUI} from '@earendil-works/pi-tui';
 import type {ExtensionCommandContext} from '@earendil-works/pi-coding-agent';
 import {ConfigStore, getConfigStores, parseConfig} from '../src/config/index.ts';
 import {showNetworkAccess} from '../src/ui/screens/network-access/index.ts';
 import {showFileSystemAccess} from '../src/ui/screens/filesystem-access/index.ts';
+import {editLocation} from '../src/ui/screens/filesystem-access/edit-location.ts';
 import {inputValues} from '../src/ui/screens/network-access/input-values.ts';
 /**
  * Scripted responses exercise the real screen loops and file stores without a terminal.
@@ -140,17 +143,13 @@ void test('filesystem screen saves, cancels, removes, and reports failed writes'
   globalStore.config = {sandbox: {filesystem: {denyWrite: [join(root, 'global')]}}};
   await globalStore.save();
   const original = await readFile(globalStore.path, 'utf8');
-  const pages: Array<string | undefined> = ['', 'Read/Write', 'Local · This project', undefined];
-  const inputs: Array<string | undefined> = ['folder with spaces'];
+  const pages: Array<string | undefined> = ['', 'folder with spaces', 'Read/Write', 'Local · This project', undefined];
   const notices: string[] = [];
   const ctx = {
     cwd: root, mode: 'tui', ui: {
       async custom() {
         assert.ok(pages.length > 0);
         return pages.shift();
-      },
-      async input() {
-        return inputs.shift();
       },
       notify(message: string) {
         notices.push(message);
@@ -160,8 +159,7 @@ void test('filesystem screen saves, cancels, removes, and reports failed writes'
   await showFileSystemAccess(ctx);
   assert.deepEqual((await projectStore.load()).sandbox?.filesystem?.allowWrite, [join(root, 'folder with spaces')]);
   const saved = await readFile(projectStore.path, 'utf8');
-  pages.push('', undefined, undefined);
-  inputs.push('cancelled');
+  pages.push('', 'cancelled', undefined, undefined);
   await showFileSystemAccess(ctx);
   assert.equal(await readFile(projectStore.path, 'utf8'), saved);
   pages.push(JSON.stringify(join(root, 'folder with spaces')), 'Remove rule', undefined);
@@ -172,8 +170,7 @@ void test('filesystem screen saves, cancels, removes, and reports failed writes'
   const saveFailure = t.mock.method(ConfigStore.prototype, 'save', async () => {
     throw new Error('synthetic write failure');
   });
-  pages.push('', 'Read/Write', 'Local · This project');
-  inputs.push('failed');
+  pages.push('', 'failed', 'Read/Write', 'Local · This project');
   await showFileSystemAccess(ctx);
   saveFailure.mock.restore();
   assert.equal(await readFile(projectStore.path, 'utf8'), beforeFailure);
@@ -183,4 +180,69 @@ void test('filesystem screen saves, cancels, removes, and reports failed writes'
   await writeFile(join(root, '.pi'), 'not a directory');
   await showFileSystemAccess(ctx);
   assert.ok(notices.some(message => message.startsWith('Filesystem settings:')));
+});
+
+/**
+ * Drives the real path editor so completion cannot change literal paths or prevent new entries.
+ */
+void test('filesystem path input completes files and directories and permits new paths', {timeout: 5000}, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'safetypin-path-completion-'));
+  t.after(async () => rm(root, {recursive: true, force: true}));
+  await mkdir(join(root, 'folder with spaces'));
+  await writeFile(join(root, 'folder with spaces', 'file[1].txt'), '');
+  const theme = {
+    fg: (_color: string, text: string) => text,
+    bold: (text: string) => text,
+  };
+  for (const prefix of ['folder with sp', `${root}/folder with sp`]) {
+    let isPrompt = true;
+    const ctx = {
+      cwd: root,
+      ui: {
+        async custom(factory: Parameters<ExtensionCommandContext['ui']['custom']>[0]) {
+          if (!isPrompt) {
+            return undefined;
+          }
+
+          isPrompt = false;
+          let submitted: unknown;
+          let rendered: (() => void) | undefined;
+          const tui = {
+            terminal: {rows: 40, columns: 200},
+            requestRender() {
+              rendered?.();
+            },
+          } as unknown as TUI;
+          const component = await factory(tui, theme as never, getKeybindings() as never, value => {
+            submitted = value;
+          });
+          assert.ok(component.handleInput);
+          component.handleInput(prefix);
+          let pending = Promise.withResolvers<void>();
+          rendered = () => {
+            if (component.render(200).join('\n').includes('folder with spaces/')) {
+              pending.resolve();
+            }
+          };
+
+          component.handleInput('\t');
+          await pending.promise;
+          component.handleInput('file[');
+          pending = Promise.withResolvers<void>();
+          rendered = () => {
+            if (component.render(200).join('\n').includes('file[1].txt')) {
+              pending.resolve();
+            }
+          };
+
+          component.handleInput('\t');
+          await pending.promise;
+          component.handleInput('\r');
+          assert.equal(submitted, `${prefix.startsWith('/') ? `${root}/` : ''}folder with spaces/file[1].txt`);
+          return submitted;
+        },
+      },
+    } as unknown as ExtensionCommandContext;
+    assert.equal(await editLocation(ctx, '', new Map(), []), undefined);
+  }
 });
