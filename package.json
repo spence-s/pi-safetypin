@@ -3,9 +3,9 @@
   "version": "0.0.2",
   "description": "A full featured, highly configurable, intuitive security extension for pi coding agent",
   "license": "MIT",
-  "repository": "github:spence-s/pi-sb",
-  "homepage": "https://github.com/spence-s/pi-sb",
-  "bugs": "https://github.com/spence-s/pi-sb/issues",
+  "repository": "github:spence-s/pi-safetypin",
+  "homepage": "https://github.com/spence-s/pi-safetypin",
+  "bugs": "https://github.com/spence-s/pi-safetypin/issues",
   "author": "Spencer Snyder <sasnyde2@gmail.com> (https://spencersnyder.io)",
   "type": "module",
   "exports": {
