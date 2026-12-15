@@ -1,6 +1,8 @@
 # Agent guidelines
 
-This is a Node.js 24+ TypeScript library using pure ESM and native type stripping.
+This is a Pi extension and Node.js 24+ TypeScript library using pure ESM and native type stripping.
+
+- Always consult the installed Pi documentation in `node_modules/@earendil-works/pi-coding-agent/` for Pi APIs and behavior: start with `README.md`, `docs/extensions.md`, and the relevant files in `docs/` and `examples/`. Do not rely on memory for Pi APIs.
 
 - Keep changes focused and follow the existing code style.
 - Use `.ts` extensions for local imports and `import type` for type-only imports.
