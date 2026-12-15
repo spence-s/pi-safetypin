@@ -65,7 +65,7 @@ Do not load another extension that replaces the same tools alongside Safety Pin.
 /safetypin
 ```
 
-The preview opens the settings menu. Filesystem settings are being built out. Network settings and the complete permission-editing workflow are not ready yet.
+The settings menu includes **Command Permissions** for adding and editing command rules. See [Command permissions](docs/permissions.md) for step-by-step guidance.
 
 **Screenshot placeholder:** the main settings menu.
 
@@ -126,7 +126,7 @@ Open `/safetypin` → **Command Permissions** to add `allow`, `ask`, `deny`, or 
 
 `stage` requires you to review and submit the entire command for **host execution outside the sandbox**, then resumes the agent automatically after Pi records its result. These literal-command rules are a workflow gate, not a substitute for sandbox enforcement.
 
-See [Command permissions](docs/permissions.md) for configuration, precedence, exceptions, staging behavior, limitations, and migration from Sloppi.
+See [Command permissions](docs/permissions.md) to set up rules and review commands. See the [configuration reference](docs/config-reference.md#command-permissions) for fields, matching, and precedence.
 
 **Screenshot placeholder:** global and project rules displayed together.
 

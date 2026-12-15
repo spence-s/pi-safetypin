@@ -47,9 +47,69 @@ Without any settings files:
 
 ## Command permissions
 
-`permissions.commands` configures literal Bash command rules with `allow`, `ask`, `deny`, or `stage` actions. Open `/safetypin` → **Command Permissions** to edit both scopes. No rules are enabled by default.
+Use `permissions.commands` to configure rules for the agent's Bash tool calls. For setup steps and approval workflows, see [Command permissions](permissions.md). These rules are separate from `sandbox` and do not replace sandbox enforcement.
 
-See [Command permissions](permissions.md) for the complete schema, scope precedence, argument exceptions, host staging/automatic continuation, and matching limits. These rules are separate from `sandbox` and do not replace sandbox enforcement.
+### Fields and example
+
+`permissions` is a top-level object. Its optional `commands` field is an array of rules; omitting it or using `[]` defines no rules in that file. No command rules are enabled by default.
+
+```json
+{
+  "permissions": {
+    "commands": [
+      {"command": "git push", "action": "ask"},
+      {"command": "terraform", "action": "stage", "passthrough": ["--help", "-h"]},
+      {"command": "gh repo delete", "action": "deny"}
+    ]
+  }
+}
+```
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `command` | String | Yes | Executable name and optional leading arguments, such as `git push`. Matches that command with any additional arguments. |
+| `action` | String | Yes | One of `allow`, `ask`, `deny`, or `stage`; see below. |
+| `passthrough` | Array of strings | No | Argument sequences that skip this rule, such as `["--help", "schema list"]`. Defaults to no exceptions. |
+
+Selectors (`command` values) and exceptions use literal words separated by spaces, not shell syntax, globs, or regular expressions. Words may contain letters, digits, underscores, and `%+,-.:=@`; `/` is also accepted in argument words, but not in the executable name. Quotes and control characters are not accepted in these settings. Leading/trailing spaces are removed and repeated spaces are collapsed.
+
+Duplicate normalized selectors within a file are rejected. Duplicate exceptions are removed. Unknown permission fields, invalid actions, and malformed exceptions are rejected. Invalid configuration blocks Bash calls until corrected.
+
+Saved command permissions apply at the next Bash permission check without `/reload`. This does not change the reload requirement for sandbox settings.
+
+### Actions
+
+| Value | Effect |
+| --- | --- |
+| `allow` | Continue without command approval. Sandbox restrictions still apply. |
+| `ask` | Offer approval once, approval for the exact submitted command for the session, denial with steering, or denial. Block if confirmation UI is unavailable. |
+| `deny` | Block the matching agent Bash tool call. |
+| `stage` | Block agent execution and put the entire submitted command in the editor as `!command` for user-reviewed host execution outside the sandbox. Requires interactive terminal mode. |
+
+Unmatched commands continue without command approval and remain subject to the sandbox. Session approvals are cleared on session replacement or reload. Denials and host-staging rules are checked before session approvals.
+
+For review steps, whole-command host access warnings, and automatic-continuation conditions, see [Review a host command](permissions.md#review-a-host-command).
+
+### Matching and precedence
+
+1. Global denials are checked independently. No Local rule, including a more-specific `allow`, can override a matching Global `deny`.
+2. Local rules replace Global rules with identical normalized selectors, except Global denials.
+3. For each command invocation, the longest matching selector wins. For example, `git push` takes precedence over `git` for `git push origin main`.
+4. If the submitted shell command contains multiple matching invocations, the strongest resulting action applies to the whole tool call: `deny` → `stage` → `ask` → `allow`.
+
+Selectors match consecutive literal words starting with the executable. `git push` matches `git push origin main`, but not `git -C repo push`. Executable paths in submitted commands match by basename, so `/usr/bin/git push` matches `git push`.
+
+A `passthrough` entry skips its rule if that consecutive sequence appears among literal arguments after the selector and before a literal `--`. Any one exception is sufficient. Other matching rules can still apply; an exception is not an approval.
+
+For example, a `git` rule with `passthrough: ["--help"]` is skipped for `git --help`, but not for `git -- --help`.
+
+### Command matching limits
+
+Matching covers literal executable positions, including commands inside nested substitutions. It does not evaluate expansions, resolve aliases or dynamically constructed command names, inspect wrapper arguments such as `env gh ...`, or inspect scripts passed as strings to `bash -c` or `eval`.
+
+Malformed shell input, multiline input, input containing control characters other than tabs, and input longer than 65,536 JavaScript string code units produce no matches. Such input does **not** trigger a permission denial merely because it could not be matched; sandbox restrictions still apply.
+
+Rules apply to agent `bash` tool calls, including nested calls dispatched through Pi. They do not apply to user-entered `!` commands, arbitrary extension code, direct `SafetyPin.spawn()` calls, or CLI/MCP subprocesses. Another trusted extension can change or bypass execution. Do not use these rules as a shell security boundary.
 
 ## Filesystem
 

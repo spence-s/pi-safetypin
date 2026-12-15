@@ -1,89 +1,84 @@
 # Command permissions
 
-Open `/safetypin` → **Command Permissions**. Add rules, choose Global or Local, change actions, edit argument exceptions, or remove a rule after confirmation. Both scopes appear together; edits affect only the selected source. Cancelling an unfinished addition saves nothing.
+Choose which agent Bash commands need your approval, should be blocked, or should wait for you to run them on the host.
 
-The exceptions editor uses the same **comma-separated list** input as network settings: enter `--help, -h, schema list`. Existing entries are prefilled; edit the full list to replace it, or leave it blank to remove all exceptions. Quote entries containing a literal comma, for example `"--format=csv,json", --help`. Any one matching exception skips that rule; other rules and sandbox restrictions still apply.
+Command permissions do not replace sandbox protection. Allowing a command does not grant it extra filesystem or network access. No command rules are enabled by default.
 
-There is no separate `/permissions` command.
+## Add or change a rule
 
-## Configuration
+1. Open `/safetypin` → **Command Permissions**.
+2. Add a rule for a command, such as `git push` or `terraform`.
+3. Choose **Global** for all projects or **Local** for this project.
+4. Choose an action:
 
-Command permissions live entirely under the top-level `permissions` object in the existing Safety Pin files:
+   | Action | What happens |
+   | --- | --- |
+   | `allow` | Run without a command approval prompt, subject to sandbox restrictions. |
+   | `ask` | Ask you before running. Approval does not bypass the sandbox. |
+   | `deny` | Block the agent's matching Bash command. |
+   | `stage` | Put the entire command in your editor for review and host execution **outside the sandbox**. |
 
-- Global: `~/.pi/agent/safetypin.json` (or `$PI_CODING_AGENT_DIR/safetypin.json`).
-- Local: `<project>/.pi/safetypin.json`.
+5. Enter any [argument exceptions](#skip-a-rule-for-certain-arguments), or submit an empty list for none, to finish saving the rule.
 
-```json
-{
-  "permissions": {
-    "commands": [
-      {
-        "command": "git push",
-        "action": "ask"
-      },
-      {
-        "command": "terraform",
-        "action": "stage",
-        "passthrough": ["--help", "-h"]
-      },
-      {
-        "command": "gh repo delete",
-        "action": "deny"
-      }
-    ]
-  },
-  "sandbox": {}
-}
+Saved changes apply to the next Bash command check; no `/reload` is needed. Sandbox settings still require `/reload` or a restart.
+
+Both scopes appear in the same list. Select a rule to change its action, edit its argument exceptions, or remove it after confirmation. Edits affect only the selected scope. Cancelling an unfinished addition saves nothing.
+
+Use an executable name with optional arguments, such as `git push`, not a path, wildcard, or shell expression. A Global `deny` cannot be overridden by a Local rule. See the [configuration reference](config-reference.md#command-permissions) for exact matching and precedence rules.
+
+## Respond to an approval request
+
+With `ask`, you can:
+
+- **Allow once:** approve this attempt.
+- **Allow for this session:** approve the exact submitted command for the rest of this session. This does not approve every use of the executable.
+- **Deny and steer…:** block the command and tell the agent what to do instead.
+- **Deny:** block the command.
+
+Session approvals are cleared when the session is replaced or Pi reloads. A new deny rule still blocks a previously approved command. If approval prompts are unavailable, the command is blocked.
+
+## Skip a rule for certain arguments
+
+Use argument exceptions for commands you do not want that rule to catch. For example, add `--help` and `-h` to a `terraform` rule to skip it when requesting help.
+
+Enter a comma-separated list:
+
+```text
+--help, -h, schema list
 ```
 
-Rules require a literal executable name and optionally literal arguments, separated by spaces. Use `git push`, not an executable path, glob, regular expression, or shell expression. Repeated spaces are normalized; duplicate normalized selectors within one scope are rejected. Unknown permission fields, invalid actions, and malformed exceptions are rejected.
+The editor shows the existing list. Edit the full list to replace it, or leave it blank to remove all exceptions. Quote an entry containing a comma, for example `"--format=csv,json", --help`.
 
-Saved command permissions apply at the next Bash permission check without `/reload`. Filesystem and network sandbox changes still require `/reload` or restarting Pi. Invalid configuration blocks Bash tool calls rather than silently disabling the gate.
+Any matching exception skips that rule, not all permission checks. Other rules and sandbox restrictions still apply. Exceptions after a literal `--` do not count: `git --help` can skip a `git` rule with a `--help` exception; `git -- --help` cannot.
 
-## Actions
+## Review a host command
 
-| Action | Behavior |
-| --- | --- |
-| `allow` | Continue without a command approval prompt. Sandbox restrictions still apply. |
-| `ask` | Ask to allow once, allow the exact submitted command for the session, deny and steer, or deny. |
-| `deny` | Block matching agent Bash tool calls. |
-| `stage` | Block the call, stop automatic follow-up when the batch can terminate, and stage the entire command in the editor as `!command` for host execution. |
+**`stage` runs the whole submitted command outside the sandbox**, not just the part that matched your rule. This includes pipelines, substitutions, and chained commands. Use it only when you intend to grant host access.
 
-Unmatched commands are allowed by this gate, but remain subject to the sandbox. `ask` fails closed when confirmation UI is unavailable. `stage` requires interactive TUI mode. Session approvals are cleared on session replacement/reload; new denials are checked before cached approvals.
+1. Wait for the command to appear in the editor with a leading `!`.
+2. Review the entire command. Delete it if you do not want to run it.
+3. Press Enter to run it on the host.
+4. Pi resumes the agent after the result is recorded, even if the command exits with an error.
 
-### Scope and matching precedence
+Request host-routed commands one at a time. Additional staged commands are blocked, not queued for execution. If the agent submitted other calls alongside the command, it may finish those before presenting the command for review.
 
-- Local replaces an identical Global selector unless the Global action is `deny`.
-- Global denials are checked independently: a more-specific Local `allow` cannot override them.
-- Within each invocation, the longest matching selector wins.
-- When a submitted command contains multiple matching invocations, the strongest action wins: `deny` → `stage` → `ask` → `allow`.
-- A rule's `passthrough` sequences skip that rule when found among literal arguments after its selector and before a literal `--`. Other matching rules may still apply.
+Safety Pin never submits the command for you or replaces text already in your editor. If the editor is occupied, it reports the blocked command instead.
 
-For example, a `git` rule with `passthrough: ["--help"]` does not match `git --help`, but still matches `git -- --help`.
+If you edit the staged command, resume the agent manually afterward. Automatic continuation also does not happen after cancellation, a different command, a context-excluded `!!` command, a session change, or a new agent run. If Pi cannot record a result, resume manually. Host staging requires Pi's interactive terminal mode.
 
-## Host staging and automatic continuation
+## Know the limits
 
-**Stage runs the whole submitted command outside the sandbox**, including pipelines, substitutions, and chained commands. It does not extract or execute just the matching invocation. Review the entire command before pressing Enter.
+These rules help you review command use; **they are not a security boundary**. Keep sandbox restrictions for access you need to prevent.
 
-Safety Pin never executes a staged command itself and never overwrites existing editor text. Only the first staged call is retained; additional staged calls are reported as blocked. Submit host-routed commands one at a time. Pi's termination hint takes effect only when every finalized tool result in the batch is terminating; mixed batches can keep running until the agent settles.
+Rules check literal commands in the agent's Bash tool calls. They do not reliably catch commands hidden behind aliases, variables, wrappers such as `env gh ...`, or scripts passed to `bash -c` or `eval`. They do not control commands you enter with `!` or code run directly by other extensions.
 
-After the user runs the unchanged staged command, Safety Pin observes its new `bashExecution` entry through Pi's read-only session API. It resumes the agent once, only after the output is recorded in context. Nonzero exits also resume, so the agent can inspect the failure. A small, session-scoped observer checks the session leaf every 100 ms; it does not intercept user Bash, change shell operations, or rely on Sloppi's Zsh extension/event bus.
+For exact supported input and matching behavior, see [command matching limits](config-reference.md#command-matching-limits).
 
-Edited or unrelated commands, cancelled execution, context-excluded `!!` commands, session changes, and a new agent run do not trigger that continuation. Resume manually after editing a staged command. If an execution fails before Pi records a result, there is no automatic continuation. The observer is cleared on session shutdown, tree navigation, a new run, or the next Bash result.
+## Move rules from Sloppi
 
-## Limits
-
-These rules are a **literal-command workflow gate, not a shell security boundary**. The sandbox remains the enforcement boundary for managed tools.
-
-The parser inspects literal executable positions, including nested substitutions, using `unbash` 6. It does not evaluate expansions, aliases, dynamically constructed command names, wrapper command arguments such as `env gh ...`, or scripts passed to `bash -c`/`eval`. Executable paths match by basename. As in Sloppi, malformed input, multiline/control-containing input (except tabs), and commands over 64 KiB produce no matches rather than being evaluated.
-
-The gate applies to Pi's agent `bash` tool calls, including nested calls dispatched through Pi. It does not gate user-entered `!` commands, arbitrary extension code, direct `SafetyPin.spawn()` calls, or CLI/MCP subprocesses. It cannot prevent another trusted extension from changing or bypassing execution.
-
-## Moving from Sloppi
-
-1. Copy Sloppi's top-level `commands` array into `permissions.commands` in the Global Safety Pin file.
+1. Copy Sloppi's top-level `commands` array into `permissions.commands` in your Global Safety Pin file.
 2. Copy each relevant `projects["/absolute/project/path"].commands` array into `permissions.commands` in that project's `.pi/safetypin.json`.
-3. Disable Sloppi's standalone permissions extension before using the integrated gate; loading both causes duplicate gates/prompts.
-4. Run `/reload` to load the updated Safety Pin extension.
+3. Disable Sloppi's standalone permissions extension to avoid duplicate prompts.
+4. Run `/reload` to load the updated extensions.
 
-Safety Pin does not read, modify, migrate, or delete Sloppi's `permissions.json` automatically. Existing sandbox-only configurations remain valid and enable no command rules by default.
+See [configuration file locations](config-reference.md). Safety Pin does not move or delete Sloppi's `permissions.json` for you. Existing sandbox-only configurations need no changes.
