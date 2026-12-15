@@ -51,6 +51,14 @@ Safety Pin limits access. It does not decide whether a command is a good idea. A
 
 ### Install the preview
 
+Install from npm:
+
+```sh
+pi install npm:pi-safetypin
+```
+
+Or install from GitHub:
+
 ```sh
 pi install git:github.com/spence-s/pi-safetypin
 ```
