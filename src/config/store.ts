@@ -1,4 +1,13 @@
-import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
+import {
+  lstat,
+  mkdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import {dirname} from 'node:path';
 import {parseConfig, type Config} from './schema.ts';
 
@@ -40,7 +49,7 @@ export class ConfigStore {
   }
 
   /**
-   * Validates the selected source before writing so effective cross-scope rules are never persisted.
+   * Validates before atomic replacement so an interrupted save cannot leave a partial security policy.
    */
   async save(): Promise<void> {
     const config = parseConfig(this.config);
@@ -50,6 +59,24 @@ export class ConfigStore {
     }
 
     await mkdir(dirname(this.path), {recursive: true});
-    await writeFile(this.path, `${JSON.stringify(config, undefined, 2)}\n`);
+    let isSymlink = false;
+    try {
+      const entry = await lstat(this.path);
+      isSymlink = entry.isSymbolicLink();
+    } catch (error) {
+      if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') {
+        throw error;
+      }
+    }
+
+    // Preserve existing config symlinks; refuse dangling links instead of replacing them.
+    const destination = isSymlink ? await realpath(this.path) : this.path;
+    const temporaryPath = `${destination}.${randomUUID()}.tmp`;
+    try {
+      await writeFile(temporaryPath, `${JSON.stringify(config, undefined, 2)}\n`, {mode: 0o600});
+      await rename(temporaryPath, destination);
+    } finally {
+      await rm(temporaryPath, {force: true});
+    }
   }
 }

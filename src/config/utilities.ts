@@ -5,6 +5,7 @@ import {merge} from 'object-deep-merge';
 import {getDefaultConfig} from './defaults.ts';
 import {ConfigStore} from './store.ts';
 import type {Config} from './schema.ts';
+import {mergePermissionRules} from './permissions.ts';
 /**
  * Allows deeply nested configuration overrides without requiring complete objects.
  *
@@ -43,12 +44,15 @@ export function getConfigStores(cwd: string) {
 }
 
 /**
- * Adds network entries instead of replacing them so every scope's restrictions survive.
+ * Retains cross-scope network restrictions and command denials instead of letting generic array merging erase them.
  */
 export function mergeConfigs(base: Config, ...overrides: Config[]): Config {
   const config = merge(base, {}, ...overrides);
   return {
     ...config,
+    ...([base, ...overrides].some(scope => scope.permissions !== undefined) && {
+      permissions: {commands: mergePermissionRules(...[base, ...overrides].map(scope => scope.permissions))},
+    }),
     sandbox: {
       ...config.sandbox,
       network: [base, ...overrides].flatMap(scope => scope.sandbox?.network ?? []),

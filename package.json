@@ -49,6 +49,7 @@
     "@anthropic-ai/sandbox-runtime": "^0.0.83",
     "execa": "^10.2.1",
     "object-deep-merge": "^2.0.1",
+    "unbash": "^6.0.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -67,7 +68,7 @@
     "xo": "^5.0.1"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-coding-agent": ">=1.8.0",
     "@earendil-works/pi-tui": "*",
     "typebox": "*"
   },

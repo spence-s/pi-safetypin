@@ -1,6 +1,7 @@
 import {NetworkConfigSchema, SandboxRuntimeConfigSchema, type SandboxRuntimeConfig} from '@anthropic-ai/sandbox-runtime';
 import {z} from 'zod';
 import type {PartialWithUndefined} from './utilities.ts';
+import {permissionsSchema, type PermissionsConfig} from './permissions.ts';
 
 /**
  * Mirrors SRT host canonicalization so aliases cannot split the editor and runtime policies.
@@ -116,12 +117,13 @@ const sandboxSchema = z.looseObject({
 // File overrides defer complete-config and cross-field checks to the runtime boundary.
 // eslint-disable-next-line @typescript-eslint/no-deprecated -- Reuse SRT's Zod v3 partial-schema API instead of duplicating its fields.
 const runtimeSchema = SandboxRuntimeConfigSchema.innerType().omit({network: true}).deepPartial();
-const configObjectSchema = z.looseObject({sandbox: sandboxSchema.optional()});
+const configObjectSchema = z.looseObject({sandbox: sandboxSchema.optional(), permissions: permissionsSchema.optional()});
 
 /**
  * Keeps network rules declarative while retaining the remaining SRT sandbox fields.
  */
 export type Config = {
+  permissions?: PermissionsConfig | undefined;
   sandbox?: (PartialWithUndefined<Omit<SandboxRuntimeConfig, 'network'>> & z.infer<typeof sandboxSchema>) | undefined;
 };
 
@@ -129,14 +131,15 @@ export type Config = {
  * Validates Safety Pin fields separately from the underlying SRT sandbox settings.
  */
 export function parseConfig(value: unknown): Config {
-  const {sandbox} = configObjectSchema.parse(value);
+  const {sandbox, permissions} = configObjectSchema.parse(value);
   if (sandbox === undefined) {
-    return {};
+    return permissions === undefined ? {} : {permissions};
   }
 
   const {network, exposeEnvVars, isolatedHome, promptOnNetworkDeny, ...runtime} = sandbox;
   const runtimeConfig = runtimeSchema.parse(runtime);
   return {
+    ...(permissions !== undefined && {permissions}),
     sandbox: {
       ...runtimeConfig, network, exposeEnvVars, isolatedHome, promptOnNetworkDeny,
     },

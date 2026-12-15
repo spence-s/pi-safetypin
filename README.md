@@ -32,7 +32,7 @@ A shell command can read personal files, change files outside your project, or s
 Safety Pin brings permissions, sandboxing, and configuration into one extension.
 
 - **Permissions and sandboxing together.** Control what the agent may do and enforce filesystem and network boundaries around managed tools.
-- **Full TUI configuration — Planned.** Manage permissions and sandbox settings inside Pi. See global and project rules together without hand-editing configuration files.
+- **TUI configuration.** Manage command permissions, filesystem access, and network settings through `/safetypin`. See global and project rules together without hand-editing configuration files.
 - **Choose how to sandbox MCP servers.** Use a launcher CLI to start a server inside the sandbox, or an optional transport integration for control over its launch configuration and explicit environment variables. Both are prototypes; packaging and user-facing setup are unfinished.
 - **Keep MCP OAuth working — Design goal.** Add sandboxing without taking over or interrupting the MCP client’s OAuth flow. End-to-end compatibility is not verified yet.
 - **Review access after the turn — Planned.** See what the agent tried to access, then choose what to allow or stop being asked about. No permission is granted automatically.
@@ -118,7 +118,15 @@ Safety Pin reads configuration from two locations:
 
 If `PI_CODING_AGENT_DIR` is set, the global file lives in that directory instead of `~/.pi/agent`.
 
-**Planned settings workflow:** show both scopes together. Make the scope explicit on every edit. No separate global or local mode to choose first.
+Settings show both scopes together and make the scope explicit on every edit. No separate global or local mode to choose first.
+
+### Command permissions
+
+Open `/safetypin` → **Command Permissions** to add `allow`, `ask`, `deny`, or `stage` rules. Configuration lives under `permissions.commands` in the same files as `sandbox`. Changes apply at the next command check.
+
+`stage` requires you to review and submit the entire command for **host execution outside the sandbox**, then resumes the agent automatically after Pi records its result. These literal-command rules are a workflow gate, not a substitute for sandbox enforcement.
+
+See [Command permissions](docs/permissions.md) for configuration, precedence, exceptions, staging behavior, limitations, and migration from Sloppi.
 
 **Screenshot placeholder:** global and project rules displayed together.
 

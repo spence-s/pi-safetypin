@@ -3,14 +3,16 @@ import {getSafetyPin} from './api.ts';
 import type {SafetyPin} from './safety-pin.ts';
 import {SafetyPinTools} from './tools/index.ts';
 import {registerSafetyPinUiCommand} from './ui/index.ts';
+import {Permissions} from './permissions/index.ts';
 
 /**
- * Shares the process-wide Safety Pin instance with add-ons while keeping shutdown owned by Pi.
+ * Keeps command approval separate from sandbox execution while sharing runtime ownership and Pi's shutdown lifecycle.
  */
 export default function SafetyPinExtension(pi: ExtensionAPI): void {
   let safetyPin: SafetyPin | undefined;
 
   registerSafetyPinUiCommand(pi);
+  new Permissions(pi).register();
 
   pi.on('session_start', async (_event, ctx) => {
     const {cwd} = ctx;

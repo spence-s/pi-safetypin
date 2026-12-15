@@ -1,6 +1,7 @@
 import type {ExtensionCommandContext} from '@earendil-works/pi-coding-agent';
 import {showFileSystemAccess} from './filesystem-access/index.ts';
 import {showNetworkAccess} from './network-access/index.ts';
+import {showCommandPermissions} from './command-permissions/index.ts';
 
 /**
  * Keeps permission editors discoverable without choosing a scope up front.
@@ -21,6 +22,11 @@ export async function showLandingScreen(ctx: ExtensionCommandContext): Promise<v
 
     case 'Network Access': {
       await showNetworkAccess(ctx);
+      break;
+    }
+
+    case 'Command Permissions': {
+      await showCommandPermissions(ctx);
       break;
     }
 

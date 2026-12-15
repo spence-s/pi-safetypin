@@ -9,7 +9,7 @@ Safety Pin reads JSON settings from two files:
 
 If `PI_CODING_AGENT_DIR` is set, the global file is `safetypin.json` inside that directory instead.
 
-Neither file is required. Omitted settings use the defaults below. You can edit these files directly or use `/safetypin` in Pi. **Run `/reload` or restart Pi after saving changes.** Saving does not change the running sandbox.
+Neither file is required. Omitted settings use the defaults below. You can edit these files directly or use `/safetypin` in Pi. **Run `/reload` or restart Pi after saving sandbox changes.** Command permissions are reloaded at the next check.
 
 ## Example
 
@@ -44,6 +44,12 @@ Without any settings files:
 - `HOME` points to your normal home directory, but that does not grant access to its contents.
 
 **Do not start Pi from your home directory if you want it protected:** the current project is an allowed workspace. Built-in protections can also prevent changes to sensitive files inside otherwise writable directories, such as Git hooks and shell startup files.
+
+## Command permissions
+
+`permissions.commands` configures literal Bash command rules with `allow`, `ask`, `deny`, or `stage` actions. Open `/safetypin` → **Command Permissions** to edit both scopes. No rules are enabled by default.
+
+See [Command permissions](permissions.md) for the complete schema, scope precedence, argument exceptions, host staging/automatic continuation, and matching limits. These rules are separate from `sandbox` and do not replace sandbox enforcement.
 
 ## Filesystem
 
@@ -178,6 +184,7 @@ Settings combine in this order: defaults, global settings, project settings.
 - **Boolean settings use the most specific value.** A project value overrides a global value; a global value overrides the default.
 - **Network rules from both files apply.** An allow in either file grants a destination unless it is blocked in either file. A block always wins.
 - **Network filters combine across files.** A request must satisfy the filters in both files. An unrestricted project allow does not remove a global filter.
+- **Command permissions resolve by selector.** Project rules replace equal global selectors, except global denials. A global denial cannot be overridden by a more-specific project selector either.
 
 For example, a global GET-only rule and a project `/repos/my-org`-only rule allow only GET requests within that path. An empty project network array does not remove global access; add a project block rule to block a globally allowed destination.
 

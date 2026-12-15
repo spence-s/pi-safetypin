@@ -16,7 +16,7 @@ import {ConfigStore, getConfigStores, parseConfig} from '../src/config/index.ts'
 import {showNetworkAccess} from '../src/ui/screens/network-access/index.ts';
 import {showFileSystemAccess} from '../src/ui/screens/filesystem-access/index.ts';
 import {editLocation} from '../src/ui/screens/filesystem-access/edit-location.ts';
-import {inputValues} from '../src/ui/screens/network-access/input-values.ts';
+import {inputValues} from '../src/ui/screens/shared/input-values.ts';
 /**
  * Scripted responses exercise the real screen loops and file stores without a terminal.
  */

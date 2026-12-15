@@ -2,7 +2,7 @@
 /* eslint-disable unicorn/consistent-boolean-name -- Save operations return success so rejected edits keep the screen open. */
 import type {ExtensionCommandContext} from '@earendil-works/pi-coding-agent';
 import {requestSchema} from '../../../config/index.ts';
-import {inputValues} from './input-values.ts';
+import {inputValues} from '../shared/input-values.ts';
 import {showNetworkPage} from './utilities.ts';
 
 /**

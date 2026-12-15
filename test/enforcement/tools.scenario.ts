@@ -11,7 +11,7 @@ import {getConfigStores} from '../../src/config/index.ts';
 import {SafetyPin} from '../../src/safety-pin.ts';
 import {runtime} from '../fixtures/runtime.ts';
 /**
- * Exercises the actual extension events and all seven registered execution contracts.
+ * Dispatches every registered lifecycle handler so permission gating and all seven tool contracts coexist.
  */
 void test('Pi extension tools, live prompt, denial attribution, and shutdown', {timeout: 90_000}, async t => {
   const {pin, cwd, root, cleanup} = await runtime(t, {sandbox: {network: [{destination: 'https://synthetic.example', access: 'allow', requests: [{methods: ['GET'], headers: {'x-token': ['synthetic-secret']}}]}]}});
@@ -33,8 +33,15 @@ void test('Pi extension tools, live prompt, denial attribution, and shutdown', {
   const events = new Map<string, (...args: never[]) => unknown>();
   const commands: string[] = [];
   const pi = {
+    /**
+     * Preserves registration order instead of silently replacing earlier permission lifecycle handlers.
+     */
     on(name: string, listener: (...args: never[]) => unknown) {
-      events.set(name, listener);
+      const previous = events.get(name);
+      events.set(name, async (...args: never[]) => {
+        await previous?.(...args);
+        return listener(...args);
+      });
     },
     registerTool(tool: ToolDefinition) {
       tools.set(tool.name, tool);
@@ -75,7 +82,7 @@ void test('Pi extension tools, live prompt, denial attribution, and shutdown', {
     selectedTools: string[];
     sections: Record<string, string>;
   } = {selectedTools: ['grep'], sections: {}};
-  await events.get('before_agent_start')!({systemPromptOptions: options} as never);
+  await events.get('before_agent_start')!({systemPromptOptions: options} as never, {cwd} as never);
   const prompt = options.sections.safety_pin!;
   assert.match(prompt, /sandboxed tools: grep/v);
   assert.ok(prompt.includes(active.getEnvironment().scratchPath));
@@ -86,7 +93,7 @@ void test('Pi extension tools, live prompt, denial attribution, and shutdown', {
   projectStore.config = {sandbox: {network: []}};
   await projectStore.save();
   options.sections = {};
-  await events.get('before_agent_start')!({systemPromptOptions: options} as never);
+  await events.get('before_agent_start')!({systemPromptOptions: options} as never, {cwd} as never);
   assert.equal(options.sections.safety_pin, prompt, 'saved settings must not change live policy');
   const store = SandboxManager.getSandboxViolationStore();
   const subscribe = store.subscribe.bind(store);
