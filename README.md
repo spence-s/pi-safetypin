@@ -138,9 +138,9 @@ const safetyPin = await getSafetyPin();
 const { stdout } = await safetyPin.run("git status --short");
 ```
 
-`getSafetyPin()` reuses the active instance. `run()` returns the completed result; use `spawn()` for a streaming subprocess.
+`getSafetyPin()` reuses the active instance across the compiled API and Pi’s source-loaded extension in the same process. Separate processes do not share an instance. `run()` returns the completed result; use `spawn()` for a streaming subprocess.
 
-If there is no active instance, `getSafetyPin()` returns an unstarted instance. It does not start one for you.
+If there is no active instance, `getSafetyPin()` returns an unstarted instance. It does not start one for you. Wait until Safety Pin’s `session_start` handler has run before using its shared sandbox. If an API caller starts the sandbox first, the Pi extension reuses it and stops it on session shutdown.
 
 ### Do
 

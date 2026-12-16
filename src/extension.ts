@@ -1,6 +1,6 @@
 import type {ExtensionAPI} from '@earendil-works/pi-coding-agent';
 import {getSafetyPin} from './api.ts';
-import type {SafetyPin} from './safety-pin.ts';
+import {SafetyPin} from './safety-pin.ts';
 import {SafetyPinTools} from './tools/index.ts';
 import {registerSafetyPinUiCommand} from './ui/index.ts';
 import {Permissions} from './permissions/index.ts';
@@ -14,12 +14,19 @@ export default function SafetyPinExtension(pi: ExtensionAPI): void {
   registerSafetyPinUiCommand(pi);
   new Permissions(pi).register();
 
-  pi.on('session_start', async (_event, ctx) => {
-    const {cwd} = ctx;
-    safetyPin = await getSafetyPin({cwd});
-    await safetyPin.start();
-    new SafetyPinTools(pi, cwd, safetyPin).register();
-  });
+  pi.on('session_start',
+    /**
+     * An API caller may have already started the process-wide sandbox.
+     */
+    async (_event, ctx) => {
+      const {cwd} = ctx;
+      safetyPin = await getSafetyPin({cwd});
+      if (SafetyPin.active === undefined) {
+        await safetyPin.start();
+      }
+
+      new SafetyPinTools(pi, cwd, safetyPin).register();
+    });
 
   pi.on('before_agent_start',
     /**

@@ -47,14 +47,18 @@ export type DenialObservation = {
   timestamp: Date;
 };
 
-export class SafetyPin {
-  private static activeInstance: SafetyPin | undefined;
+// Pi's source loader and the compiled API can evaluate separate copies of this module.
+const ownerKey = Symbol.for('pi-safetypin.runtime-owner');
+const sharedGlobal = globalThis as typeof globalThis & {[ownerKey]?: {instance: SafetyPin | undefined}};
+sharedGlobal[ownerKey] ??= {instance: undefined};
+const owner = sharedGlobal[ownerKey];
 
+export class SafetyPin {
   /**
    * Only exposes the runtime owner once it is ready to run commands.
    */
   static get active(): SafetyPin | undefined {
-    const instance = this.activeInstance;
+    const {instance} = owner;
     return instance?.scratchPath === undefined ? undefined : instance;
   }
 
@@ -160,11 +164,11 @@ export class SafetyPin {
    * Installs request enforcement and filesystem observation before accepting commands.
    */
   async start(): Promise<void> {
-    if (SafetyPin.activeInstance !== undefined) {
+    if (owner.instance !== undefined) {
       throw new Error('A sandbox is already active.');
     }
 
-    SafetyPin.activeInstance = this;
+    owner.instance = this;
     let scratchPath: string | undefined;
     let config: SandboxRuntimeConfig | undefined;
     try {
@@ -210,7 +214,7 @@ export class SafetyPin {
           await SandboxManager.reset();
         }
       } finally {
-        SafetyPin.activeInstance = undefined;
+        owner.instance = undefined;
         if (scratchPath !== undefined) {
           await rm(scratchPath, {recursive: true, force: true});
         }
@@ -333,7 +337,7 @@ export class SafetyPin {
    * Only the runtime owner can release resources, and only after its commands finish.
    */
   async stop(): Promise<void> {
-    if (SafetyPin.activeInstance !== this) {
+    if (owner.instance !== this) {
       return;
     }
 
@@ -349,7 +353,7 @@ export class SafetyPin {
       try {
         await rm(scratchPath, {recursive: true, force: true});
       } finally {
-        SafetyPin.activeInstance = undefined;
+        owner.instance = undefined;
       }
     }
   }
