@@ -378,3 +378,146 @@ void test('atomic configuration saves retain symlinks and clean up failed replac
   await assert.rejects(linked.save(), /ENOENT/v);
   assert.equal(await readlink(linked.path), 'missing.json');
 });
+
+/**
+ * Exercises structured matching through real configuration files and the gate, not just parser internals.
+ */
+void test('structured permissions consume declared options and apply exceptions before their own rule', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'safetypin-structured-permissions-'));
+  t.after(async () => rm(root, {recursive: true, force: true}));
+  const previous = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = join(root, 'agent');
+  t.after(() => {
+    if (previous === undefined) {
+      delete process.env.PI_CODING_AGENT_DIR;
+    } else {
+      process.env.PI_CODING_AGENT_DIR = previous;
+    }
+  });
+  const {globalStore, projectStore} = getConfigStores(root);
+  globalStore.config = parseConfig({
+    permissions: {
+      commands: [{
+        command: 'git', arguments: ['push'], action: 'deny',
+        options: {
+          '-C': {takesValue: true}, '-c': {takesValue: true}, '--directory': {takesValue: true}, '--no-pager': {takesValue: false},
+        },
+        passthrough: [
+          {options: {'--help': {takesValue: false}}},
+          {arguments: ['push'], options: {'--dry-run': {takesValue: false}}},
+        ],
+      }],
+    },
+  });
+  projectStore.config = parseConfig({
+    permissions: {
+      commands: [
+        {command: 'git', action: 'ask'},
+        {command: 'git status', action: 'allow'},
+        {command: 'git push', action: 'allow'},
+        {
+          command: 'deploy', arguments: ['release'], options: {'--profile': {takesValue: true}}, action: 'stage',
+        },
+        {
+          command: 'deploy', arguments: ['release', 'preview'], options: {'--profile': {takesValue: true}}, action: 'allow',
+        },
+      ],
+    },
+  });
+  await globalStore.save();
+  await projectStore.save();
+  const gate = new Permissions({} as ExtensionAPI, new PermissionConfig(root));
+  let choice = 'Deny';
+  const ctx = {
+    cwd: root, mode: 'tui', hasUI: true, ui: {
+      /**
+       * Distinguishes the executable fallback prompt from a global denial.
+       */
+      async select() {
+        return choice;
+      },
+    },
+  } as unknown as ExtensionContext;
+  for (const command of [
+    'git push origin main',
+    'git -C repo push',
+    '/usr/bin/git -C repo -c key=value --no-pager push',
+    'git --directory=repo push',
+    'git --directory= push',
+    'git -C first -C second push',
+    'git --directory repo push',
+    'git push -C repo',
+    'git -- push',
+    'git -C --help push',
+    'git --directory=--help push',
+    'git push -- --help',
+    'git push -- --dry-run',
+    'git push && git -C repo status',
+    'echo "$(git -C repo push)"',
+    'cat <(git --no-pager push)',
+  ]) {
+    assert.match((await gate.check(command, ctx))?.reason ?? '', /Denied by global/v, command);
+  }
+
+  for (const command of [
+    'git -C push status',
+    'git --unknown repo push',
+    'git -Crepo push',
+    'git -abc push',
+    'git -C',
+    'git -C -- push',
+    'git --no-pager=yes push',
+    'git push -C',
+    'git --unknown --help push',
+    'git -C "$REPO" push',
+    'git --help',
+    'git -C repo push --help',
+    'git push --dry-run',
+    'git --dry-run push',
+    'git -C --dry-run status',
+  ]) {
+    assert.equal((await gate.check(command, ctx))?.reason, 'Command blocked by user.', command);
+  }
+
+  assert.equal(await gate.check('git status push', ctx), undefined);
+  assert.equal(await gate.check('git status --dry-run', ctx), undefined);
+  assert.equal(await gate.check('echo "git -C repo push"', ctx), undefined);
+  assert.equal((await gate.check('deploy --profile prod release', ctx))?.terminate, true);
+  assert.equal(await gate.check('deploy --profile prod release preview', ctx), undefined, 'the longer structured selector wins');
+  assert.equal(await gate.check('deploy --profile release status', ctx), undefined);
+  choice = 'Allow once';
+  assert.equal(await gate.check('git --unknown repo push', ctx), undefined);
+  assert.match((await gate.check('git -C repo push', ctx))?.reason ?? '', /Denied by global/v);
+
+  // A passthrough skips one rule, not another command in the same submitted call.
+  assert.match((await gate.check('git push --dry-run && git push', ctx))?.reason ?? '', /Denied by global/v);
+  const effective = (await loadConfig(root)).permissions!.commands!;
+  assert.equal(effective.filter(rule => rule.command === 'git' && rule.arguments?.[0] === 'push').length, 1);
+  assert.equal(effective.some(rule => rule.command === 'git push'), false, 'a literal selector cannot replace an equivalent global structured denial');
+
+  for (const rule of [
+    {arguments: []},
+    {arguments: ['two words']},
+    {options: {'-C': {takesValue: 'yes'}}},
+    {options: {'-C': {}}},
+    {options: {'-C': {takesValue: true, unknown: true}}},
+    {passthrough: [{options: {'--help': {takesValue: false}}, unknown: true}]},
+    {options: {'-abc': {takesValue: false}}},
+    {options: {'--x=y': {takesValue: true}}},
+    {passthrough: [{}]},
+    {passthrough: [{options: {}}]},
+    {passthrough: [{arguments: []}]},
+    {options: {'-C': {takesValue: true}}, passthrough: [{options: {'-C': {takesValue: false}}}]},
+  ]) {
+    assert.throws(() => parseConfig({permissions: {commands: [{command: 'git', action: 'ask', ...rule}]}}), Error);
+  }
+
+  assert.throws(() => parseConfig({
+    permissions: {
+      commands: [
+        {command: 'git push', action: 'ask'},
+        {command: 'git', arguments: ['push'], action: 'deny'},
+      ],
+    },
+  }), /Duplicate permission command/v);
+});

@@ -6,7 +6,7 @@ import {
   type SettingItem,
 } from '@earendil-works/pi-tui';
 import type {ConfigStore} from '../../../config/store.ts';
-import {permissionRuleSchema, type PermissionRule} from '../../../config/permissions.ts';
+import {permissionSelector, permissionRuleSchema, type PermissionRule} from '../../../config/permissions.ts';
 
 export type PermissionScope = {source: 'Global' | 'Local'; label: string; store: ConfigStore};
 export type ScopedPermission = {scope: PermissionScope; rule: PermissionRule};
@@ -55,11 +55,11 @@ export async function savePermissionRule(ctx: ExtensionCommandContext, scope: Pe
     const validated = rule === undefined ? undefined : permissionRuleSchema.parse(rule);
     const config = await scope.store.load();
     const commands = config.permissions?.commands ?? [];
-    if (validated !== undefined && commands.some(candidate => candidate.command === validated.command && candidate.command !== command)) {
-      throw new Error(`Duplicate permission command: ${validated.command}`);
+    if (validated !== undefined && commands.some(candidate => permissionSelector(candidate) === permissionSelector(validated) && permissionSelector(candidate) !== command)) {
+      throw new Error(`Duplicate permission command: ${permissionSelector(validated)}`);
     }
 
-    const next = commands.filter(candidate => candidate.command !== command);
+    const next = commands.filter(candidate => permissionSelector(candidate) !== command);
     if (validated !== undefined) {
       next.push(validated);
     }

@@ -1,4 +1,5 @@
 import type {ExtensionCommandContext} from '@earendil-works/pi-coding-agent';
+import {permissionSelector} from '../../../config/permissions.ts';
 import {getConfigStores} from '../../../config/utilities.ts';
 import {showCommands} from './commands.ts';
 import {addRule} from './add-rule.ts';
@@ -34,7 +35,7 @@ export async function showCommandPermissions(ctx: ExtensionCommandContext): Prom
         continue;
       }
 
-      const entry = entries.find(({scope, rule}) => `${scope.source}:${rule.command}` === selection);
+      const entry = entries.find(({scope, rule}) => `${scope.source}:${permissionSelector(rule)}` === selection);
       if (entry !== undefined) {
         await editRule(ctx, entry);
       }

@@ -1,4 +1,5 @@
 import type {ExtensionCommandContext} from '@earendil-works/pi-coding-agent';
+import {permissionSelector} from '../../../config/permissions.ts';
 import {showPermissionPage, type ScopedPermission} from './utilities.ts';
 
 /**
@@ -10,11 +11,11 @@ export async function showCommands(ctx: ExtensionCommandContext, entries: Scoped
     subtitle: 'Global + Local · Unmatched commands are allowed by this gate; sandbox restrictions still apply.',
   }, [
     ...entries.map(({scope, rule}) => ({
-      id: `${scope.source}:${rule.command}`,
-      label: rule.command,
+      id: `${scope.source}:${permissionSelector(rule)}`,
+      label: permissionSelector(rule),
       currentValue: `${rule.action} · ${scope.source}`,
       description: [
-        `${scope.source}: ${rule.command} → ${rule.action}`,
+        `${scope.source}: ${permissionSelector(rule)} → ${rule.action}`,
         `Exceptions: ${rule.passthrough === undefined ? 'none' : JSON.stringify(rule.passthrough)}`,
         'Global denials cannot be overridden locally.',
       ].join(' · '),

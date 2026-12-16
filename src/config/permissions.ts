@@ -42,23 +42,62 @@ const passthroughSchema = z.string().transform(
     }
   },
 );
+const argumentSchema = passthroughSchema.refine(value => !value.includes(' '), 'Each argument must be one literal word.');
+const optionsSchema = z.record(
+  z.string().regex(/^(?:-[0-9A-Za-z]|--[0-9A-Za-z][\-0-9A-Za-z]*)$/v, 'Use a short or long option name.'),
+  z.strictObject({takesValue: z.boolean()}),
+);
+const argumentMatchSchema = z.strictObject({
+  arguments: z.array(argumentSchema).min(1).optional(),
+  options: optionsSchema.refine(value => Object.keys(value).length > 0, 'Specify at least one option.').optional(),
+}).refine(value => value.arguments !== undefined || value.options !== undefined, 'Specify arguments or options.');
 export const permissionActionSchema = z.enum(['allow', 'ask', 'deny', 'stage']);
 export const permissionRuleSchema = z.strictObject({
   action: permissionActionSchema,
   command: permissionCommandSchema,
-  passthrough: z.array(passthroughSchema).transform(
+  arguments: z.array(argumentSchema).min(1).optional(),
+  options: optionsSchema.optional(),
+  passthrough: z.array(z.union([passthroughSchema, argumentMatchSchema], {error: 'Use literal argument sequences or objects with arguments/options; no shell syntax.'})).transform(
     /**
-     * Repeated exceptions have no effect and should not clutter the editor.
+     * Keeps repeated exceptions from cluttering saved rules without discarding structured conditions.
      */
-    entries => [...new Set(entries)],
+    entries => entries.filter((entry, index) => entries.findIndex(candidate => JSON.stringify(candidate) === JSON.stringify(entry)) === index),
   ).optional(),
-});
+}).superRefine(
+  /**
+   * One option must consume values consistently in the rule and its exceptions.
+   */
+  (rule, ctx) => {
+    const options = new Map(Object.entries(rule.options ?? {}));
+    for (const exception of rule.passthrough ?? []) {
+      if (typeof exception === 'string') {
+        continue;
+      }
+
+      for (const [name, option] of Object.entries(exception.options ?? {})) {
+        if (options.has(name) && options.get(name)?.takesValue !== option.takesValue) {
+          ctx.addIssue({code: 'custom', message: 'Conflicting takesValue for ' + name + '.'});
+        }
+
+        options.set(name, option);
+      }
+    }
+  },
+);
+
+/**
+ * Gives equivalent literal and structured selectors the same identity across scopes, checks, and settings.
+ */
+export function permissionSelector(rule: {command: string; arguments?: string[] | undefined}): string {
+  return [rule.command, ...rule.arguments ?? []].join(' ');
+}
+
 export const permissionsSchema = z.strictObject({
   commands: z.array(permissionRuleSchema).refine(
     /**
      * Equal normalized selectors in one file would make the policy ambiguous.
      */
-    rules => new Set(rules.map(rule => rule.command)).size === rules.length,
+    rules => new Set(rules.map(rule => permissionSelector(rule))).size === rules.length,
     'Duplicate permission command. Use one rule per selector in each scope.',
   ).optional(),
 });
@@ -73,8 +112,9 @@ export function mergePermissionRules(...scopes: Array<PermissionsConfig | undefi
   const rules = new Map<string, PermissionRule>();
   for (const scope of scopes) {
     for (const rule of scope?.commands ?? []) {
-      if (rules.get(rule.command)?.action !== 'deny') {
-        rules.set(rule.command, rule);
+      const selector = permissionSelector(rule);
+      if (rules.get(selector)?.action !== 'deny') {
+        rules.set(selector, rule);
       }
     }
   }

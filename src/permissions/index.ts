@@ -4,6 +4,7 @@ import {
   type ExtensionContext,
   type ToolCallEventResult,
 } from '@earendil-works/pi-coding-agent';
+import {permissionSelector} from '../config/permissions.ts';
 import {PermissionStaging} from './staging.ts';
 import {
   PermissionConfig,
@@ -43,7 +44,7 @@ export class Permissions {
     }
 
     const rules = config.getEffectiveRules();
-    const rulesByCommand = new Map(rules.map(rule => [rule.command, rule]));
+    const rulesByCommand = new Map(rules.map(rule => [permissionSelector(rule), rule]));
     const matchedRules: PermissionRule[] = [];
     for (const invocation of findPermissionInvocations(command, rules)) {
       const selector = invocation.selectors.toSorted((left, right) => right.split(' ').length - left.split(' ').length).at(0);
@@ -59,7 +60,7 @@ export class Permissions {
       return;
     }
 
-    const selectors = [...new Set(matchedRules.filter(rule => rule.action === action).map(rule => rule.command))];
+    const selectors = [...new Set(matchedRules.filter(rule => rule.action === action).map(rule => permissionSelector(rule)))];
     if (action === 'deny') {
       return {
         block: true,

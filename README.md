@@ -6,7 +6,8 @@
 
 Control what your Pi agent can access.
 
-Safety Pin runs Pi’s shell and filesystem tools inside [Anthropic Sandbox Runtime](https://github.com/anthropics/sandbox-runtime). Set filesystem and network rules without leaving Pi. Use the same sandbox in your own extensions.
+Safety Pin runs Pi’s shell and filesystem tools inside [Anthropic Sandbox Runtime](https://github.com/anthropics/sandbox-runtime).
+Set filesystem and network rules without leaving Pi. Use the same sandbox in your own extensions.
 
 ## Contents
 
@@ -39,7 +40,7 @@ Safety Pin limits access. It does not decide whether a command is a good idea. A
 
 - [Pi](https://pi.dev).
 - Node.js 24 or newer.
-- macOS: `ripgrep`.
+- macOS: `ripgrep` is required if you use the grep tool. The grep tool is not on by default. Pi also requires this.
 - Linux: `bubblewrap`, `socat`, and `ripgrep`.
 
 ### Install the preview
@@ -97,13 +98,11 @@ Safety Pin reads configuration from two locations:
 
 If `PI_CODING_AGENT_DIR` is set, the global file lives in that directory instead of `~/.pi/agent`.
 
-Settings show both scopes together and make the scope explicit on every edit. No separate global or local mode to choose first.
+Settings show both scopes together and make the scope explicit on every edit.
 
 ### Command permissions
 
 Open `/safetypin` → **Command Permissions** to add `allow`, `ask`, `deny`, or `stage` rules. Configuration lives under `permissions.commands` in the same files as `sandbox`. Changes apply at the next command check.
-
-`stage` requires you to review and submit the entire command for **host execution outside the sandbox**, then resumes the agent automatically after Pi records its result. These literal-command rules are a workflow gate, not a substitute for sandbox enforcement.
 
 See [Command permissions](docs/permissions.md) to set up rules and review commands. See the [configuration reference](docs/config-reference.md#command-permissions) for fields, matching, and precedence.
 
@@ -124,7 +123,7 @@ Only install extensions you trust. Allowing a network destination lets sandboxed
 
 ## Build your own extension
 
-Your extension can use Safety Pin’s active sandbox. Users keep one policy instead of configuring a separate sandbox for every extension.
+Your extension can use Safety Pin’s active sandbox.
 
 Use the API for commands that should respect the user’s filesystem and network rules.
 

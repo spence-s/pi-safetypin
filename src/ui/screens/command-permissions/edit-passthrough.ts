@@ -16,7 +16,7 @@ export async function editPassthrough(ctx: ExtensionCommandContext, command: str
     values = input;
     const result = permissionRuleSchema.safeParse({command, action: 'allow', passthrough: values.filter(Boolean)});
     if (result.success) {
-      return result.data.passthrough ?? [];
+      return result.data.passthrough?.filter(entry => typeof entry === 'string') ?? [];
     }
 
     ctx.ui.notify(result.error.issues[0]?.message ?? 'Invalid argument exceptions.', 'warning');

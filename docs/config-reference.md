@@ -69,13 +69,53 @@ Use `permissions.commands` to configure rules for the agent's Bash tool calls. F
 | --- | --- | --- | --- |
 | `command` | String | Yes | Executable name and optional leading arguments, such as `git push`. Matches that command with any additional arguments. |
 | `action` | String | Yes | One of `allow`, `ask`, `deny`, or `stage`; see below. |
-| `passthrough` | Array of strings | No | Argument sequences that skip this rule, such as `["--help", "schema list"]`. Defaults to no exceptions. |
+| `arguments` | Array of strings | No | Nonempty leading positional argument sequence, appended to any arguments in `command`. Defaults to none. |
+| `options` | Object | No | Option names mapped to `{"takesValue": true}` or `{"takesValue": false}`. Declares how to read options; does not require them to be present. Defaults to `{}`. |
+| `passthrough` | Array of strings or objects | No | Exceptions that skip this rule; see below. Defaults to no exceptions. |
 
 Selectors (`command` values) and exceptions use literal words separated by spaces, not shell syntax, globs, or regular expressions. Words may contain letters, digits, underscores, and `%+,-.:=@`; `/` is also accepted in argument words, but not in the executable name. Quotes and control characters are not accepted in these settings. Leading/trailing spaces are removed and repeated spaces are collapsed.
 
-Duplicate normalized selectors within a file are rejected. Duplicate exceptions are removed. Unknown permission fields, invalid actions, and malformed exceptions are rejected. Invalid configuration blocks Bash calls until corrected.
+A selector combines `command` and `arguments`: `"git push"` and `"command": "git", "arguments": ["push"]` have the same identity. Duplicate normalized selectors within a file are rejected. Option definitions do not change selector identity. Duplicate exceptions are removed. Unknown permission fields, invalid actions, and malformed exceptions are rejected. Invalid configuration blocks Bash calls until corrected.
 
 Saved command permissions apply at the next Bash permission check without `/reload`. This does not change the reload requirement for sandbox settings.
+
+### Arguments and options
+
+To match `git -C repo push` without treating `git -C push status` as a push:
+
+```json
+{
+  "permissions": {
+    "commands": [
+      {"command": "git", "action": "ask"},
+      {
+        "command": "git",
+        "arguments": ["push"],
+        "options": {
+          "-C": {"takesValue": true},
+          "-c": {"takesValue": true},
+          "--no-pager": {"takesValue": false}
+        },
+        "action": "deny",
+        "passthrough": [
+          {"arguments": ["push"], "options": {"--dry-run": {"takesValue": false}}}
+        ]
+      }
+    ]
+  }
+}
+```
+
+- `takesValue` is a required Boolean. `true` consumes the next literal word as the option's value; `false` is a flag with no value. A missing value, a dynamic value, or `--` in place of a value prevents a structured match.
+- Option names are one alphanumeric character after `-`, or an alphanumeric character followed by letters, digits, or hyphens after `--`. Recognized forms are `-C repo`, `--directory repo`, and `--directory=repo` for value-taking options. Flags cannot use `=value`. Repeated options are accepted. Combined flags such as `-abc` and attached short values such as `-Crepo` are not supported.
+- Declared options can appear anywhere before `--`; options and their values are removed before matching the leading positional arguments. After `--`, every word is positional. Each configured argument is one literal word using the argument characters listed above.
+- An unknown option or dynamic word stops interpretation; only preceding arguments and options can satisfy the match. **An unmatched rule does not block execution.** The executable-only `git` rule above provides an approval fallback.
+- An object exception accepts optional `arguments` and `options`, with at least one nonempty field. Arguments match the leading positional sequence after the executable; every listed option must be present. Both conditions must hold when both are supplied. Option values are consumed, not compared.
+- Option definitions in object exceptions are also recognized when matching the parent rule. Conflicting `takesValue` definitions for the same option in a rule and its exceptions are rejected.
+
+Passthrough is checked first and skips only its own rule. In this example, `git push --dry-run` skips the denial but still requires approval from the `git` fallback. String exceptions retain their consecutive-literal-sequence behavior below.
+
+For editing steps, see [Add or change a rule](permissions.md#add-or-change-a-rule).
 
 ### Actions
 
@@ -88,7 +128,21 @@ Saved command permissions apply at the next Bash permission check without `/relo
 
 Unmatched commands continue without command approval and remain subject to the sandbox. Session approvals are cleared on session replacement or reload. Denials and host-staging rules are checked before session approvals.
 
-For review steps, whole-command host access warnings, and automatic-continuation conditions, see [Review a host command](permissions.md#review-a-host-command).
+For setup and safe review steps, see [Review a host command](permissions.md#review-a-host-command).
+
+### Host staging and continuation
+
+`stage` requires Pi's interactive terminal mode. In print, JSON, or RPC mode, the matching call is blocked without staging or execution. In interactive mode, the matching call stops the agent run; once it has stopped, Safety Pin puts `!` followed by the entire submitted command in the input editor. It never submits the text. An occupied editor is left unchanged and a warning shows the blocked command instead. Only one command is staged; additional matching calls are blocked, not queued.
+
+Pi automatically resumes the agent once after it records a result for the original, unchanged command in the same session. A nonzero exit status does not prevent continuation. No continuation occurs if:
+
+- The execution was cancelled or the result was excluded from context with `!!`.
+- You edited the command or ran a different command instead.
+- You sent a new message or started a new agent run before the result was recorded.
+- The session changed, including session-tree navigation, shutdown, or reload.
+- The agent run was aborted before staging, the editor was occupied, or Pi never recorded a result.
+
+Changes to command rules apply at the next permission check without reload; they do not turn an already staged `!` command into a sandboxed command. For recovery without accidentally repeating a host operation, see [If review or continuation fails](permissions.md#if-review-or-continuation-fails).
 
 ### Matching and precedence
 
@@ -97,9 +151,9 @@ For review steps, whole-command host access warnings, and automatic-continuation
 3. For each command invocation, the longest matching selector wins. For example, `git push` takes precedence over `git` for `git push origin main`.
 4. If the submitted shell command contains multiple matching invocations, the strongest resulting action applies to the whole tool call: `deny` → `stage` → `ask` → `allow`.
 
-Selectors match consecutive literal words starting with the executable. `git push` matches `git push origin main`, but not `git -C repo push`. Executable paths in submitted commands match by basename, so `/usr/bin/git push` matches `git push`.
+Without structured fields, selectors match consecutive literal words starting with the executable. `git push` matches `git push origin main`, but not `git -C repo push`. Executable paths in submitted commands match by basename, so `/usr/bin/git push` matches `git push`.
 
-A `passthrough` entry skips its rule if that consecutive sequence appears among literal arguments after the selector and before a literal `--`. Any one exception is sufficient. Other matching rules can still apply; an exception is not an approval.
+A string `passthrough` entry skips its rule if that consecutive sequence appears among literal arguments after the selector and before a literal `--`. Any one exception is sufficient. Other matching rules can still apply; an exception is not an approval.
 
 For example, a `git` rule with `passthrough: ["--help"]` is skipped for `git --help`, but not for `git -- --help`.
 
